@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Auto-Save Pot - Rialo dApp (mockup)</title>
+<!--
+  Web UI mockup for the Auto-Save Pot.
+  NOTE: this JS mirrors the logic of the Rust contract (src/contract.rs) only so
+  the demo runs in the browser. The source of truth is the Rust contract.
+  When deployed on Rialo, this UI is wired to the real SDK (read state + send tx).
+-->
+<style>
+  :root {
+    --bg: #0e1116; --card: #171c24; --card2: #1f2632; --text: #e6edf3;
+    --muted: #8b97a7; --accent: #3fb950; --accent2: #2f81f7; --warn: #f0883e;
+    --danger: #f85149; --border: #2a3340; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); padding: 20px; line-height: 1.5;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .topbar {
+    display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px 18px; margin-bottom: 16px;
+  }
+  .stat { display: flex; flex-direction: column; }
+  .stat .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
+  .stat .val { font-size: 20px; font-weight: 700; }
+  .spacer { flex: 1; }
+  button {
+    background: var(--card2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 14px; font-size: 13px; cursor: pointer;
+    transition: .12s; font-weight: 600;
+  }
+  button:hover { border-color: var(--accent2); }
+  button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  button.green { background: var(--accent); border-color: var(--accent); color: #04130a; }
+  button.warn { background: transparent; border-color: var(--warn); color: var(--warn); }
+  button.ghost { background: transparent; }
+  .panel {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px;
+  }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 0 0 12px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    border-radius: 9px; padding: 8px 10px; font-size: 13px; width: 110px;
+  }
+  input.wide { width: 150px; }
+  .pots { display: grid; gap: 14px; grid-template-columns: 1fr; }
+  .pot {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px 18px;
+  }
+  .pot .head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .pot .name { font-size: 16px; font-weight: 700; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 700; }
+  .badge.locked { background: #2a2118; color: var(--warn); }
+  .badge.open { background: #11271a; color: var(--accent); }
+  .badge.emergency { background: #2a1414; color: var(--danger); }
+  .bar { height: 12px; background: var(--card2); border-radius: 20px; overflow: hidden; margin: 8px 0; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); transition: width .4s; }
+  .amts { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .amts b { color: var(--text); }
+  .pot .actions { margin-top: 12px; display: flex; gap: 8px; }
+  .log { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); max-height: 160px; overflow-y: auto; }
+  .log div { padding: 2px 0; border-bottom: 1px solid var(--border); }
+  .empty { color: var(--muted); font-style: italic; }
+  .pill { font-size: 11px; color: var(--muted); background: var(--card2); padding: 2px 8px; border-radius: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Auto-Save Pot</h1>
+  <div class="sub">Rialo dApp mockup. Event-driven savings: round-up, daily save, % of salary, interest, locked until the goal.</div>
+
+  <div class="topbar">
+    <div class="stat"><span class="label">Wallet</span><span class="val" id="wallet">$0.00</span></div>
+    <div class="stat"><span class="label">Day</span><span class="val" id="day">0</span></div>
+    <div class="stat"><span class="label">Total saved</span><span class="val" id="total">$0.00</span></div>
+    <div class="spacer"></div>
+    <button onclick="fund(100000)">+ $1000 fund</button>
+    <button class="primary" onclick="advance(1)">+1 day</button>
+    <button class="primary" onclick="advance(7)">+7 days</button>
+  </div>
+
+  <div class="panel">
+    <h2>Create a new pot</h2>
+    <div class="row">
+      <input id="pname" placeholder="name (car)" class="wide" />
+      <input id="pgoal" type="number" placeholder="goal $" value="300" />
+      <input id="pint" type="number" placeholder="interest bps" value="100" />
+      <button class="green" onclick="openPot()">+ Open pot</button>
+      <span class="pill">rules: round-up + coffee $5 + salary 10% + $20/workday</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Send a payment (event)</h2>
+    <div class="row">
+      <button onclick="pay('coffee', 1250)">Coffee $12.50</button>
+      <button onclick="pay('grocery', 8740)">Grocery $87.40</button>
+      <button onclick="pay('salary', 120000)">Salary $1200</button>
+      <span class="spacer"></span>
+      <input id="pcat" placeholder="category" />
+      <input id="pamt" type="number" placeholder="$" step="0.01" />
+      <button onclick="payCustom()">Send</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Pots</h2>
+    <div class="pots" id="pots"><div class="empty">No pots yet. Create one above.</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Log</h2>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+// ===== Logic (mirror of src/contract.rs) =====
+const USD = 100; // 1 USD = 100 cents
+let state = {
+  day: 0,
+  wallet: 0,
+  yieldSource: 100000000, // staking-rewards pool
+  charity: 0,
+  pots: [],          // {name, balance, goal, locked, interestBps, emergency, rules, lastInterestDay}
+};
+
+function roundUpRemainder(a){ const r = a % 100; return r === 0 ? 0 : 100 - r; }
+function applyBps(a, bps){ return Math.floor(a * bps / 10000); }
+function isWorkday(day){ const w = ((day % 7) + 7) % 7; return w !== 5 && w !== 6; }
+function fmt(c){ return "$" + (c/100).toFixed(2); }
+
+function defaultRules(){
+  return [
+    { type: "roundup" },
+    { type: "percat", category: "coffee", amount: 5*USD },
+    { type: "percentage", category: "salary", bps: 1000 },
+    { type: "daily", amount: 20*USD },
+  ];
+}
+
+function log(msg){
+  const el = document.getElementById("log");
+  const d = document.createElement("div");
+  d.textContent = `[day ${state.day}] ${msg}`;
+  el.prepend(d);
+}
+
+function pull(amount){ // from wallet to pot
+  if (state.wallet < amount) return false;
+  state.wallet -= amount; return true;
+}
+
+function checkGoal(pot){
+  if (pot.balance >= pot.goal && pot.locked){
+    pot.locked = false;
+    log(`Goal reached for '${pot.name}'! (${fmt(pot.balance)}) -> OPEN`);
+  }
+}
+
+function addToPot(pot, amount){
+  if (amount <= 0) return 0;
+  if (!pull(amount)){ log(`Not enough funds in wallet for pot '${pot.name}'`); return 0; }
+  pot.balance += amount;
+  checkGoal(pot);
+  return amount;
+}
+
+// EVENT: payment
+function pay(category, amount){
+  if (state.pots.length === 0){ log("Create a pot first."); return; }
+  let total = 0;
+  for (const pot of state.pots){
+    let add = 0;
+    for (const r of pot.rules){
+      if (r.type === "roundup") add += roundUpRemainder(amount);
+      else if (r.type === "percat" && r.category === category) add += r.amount;
+      else if (r.type === "percentage" && r.category === category) add += applyBps(amount, r.bps);
+    }
+    total += addToPot(pot, add);
+  }
+  log(`Payment '${category}' ${fmt(amount)} -> saved: ${fmt(total)}`);
+  render();
+}
+
+function payCustom(){
+  const cat = document.getElementById("pcat").value.trim() || "other";
+  const amt = Math.round(parseFloat(document.getElementById("pamt").value || "0") * 100);
+  if (amt > 0) pay(cat, amt);
+}
+
+// TIMER: every day
+function advance(n){
+  for (let i = 0; i < n; i++){
+    state.day++;
+    for (const pot of state.pots){
+      // daily workday save
+      if (isWorkday(state.day)){
+        for (const r of pot.rules) if (r.type === "daily") addToPot(pot, r.amount);
+      }
+      // deadline unlock skipped (no unlockDay in the UI)
+      // interest every 30 days
+      if (state.day >= pot.lastInterestDay + 30 && pot.interestBps > 0){
+        pot.lastInterestDay = state.day;
+        const interest = applyBps(pot.balance, pot.interestBps);
+        if (interest > 0 && state.yieldSource >= interest){
+          state.yieldSource -= interest;
+          pot.balance += interest;
+          checkGoal(pot);
+          log(`Interest on '${pot.name}': +${fmt(interest)}`);
+        }
+      }
+    }
+  }
+  log(`Advanced ${n} day(s) -> day ${state.day}`);
+  render();
+}
+
+function openPot(){
+  const name = document.getElementById("pname").value.trim();
+  const goal = Math.round(parseFloat(document.getElementById("pgoal").value || "0") * 100);
+  const interestBps = parseInt(document.getElementById("pint").value || "0");
+  if (!name || goal <= 0){ log("Name and goal are required."); return; }
+  if (state.pots.some(p => p.name === name)){ log("A pot with that name already exists."); return; }
+  state.pots.push({
+    name, balance: 0, goal, locked: true, emergency: false,
+    interestBps, rules: defaultRules(), lastInterestDay: state.day, penaltyBps: 1000,
+  });
+  log(`Pot '${name}' opened. Goal ${fmt(goal)}, interest ${interestBps} bps`);
+  document.getElementById("pname").value = "";
+  render();
+}
+
+function withdraw(name){
+  const pot = state.pots.find(p => p.name === name);
+  if (!pot) return;
+  let got;
+  if (!pot.locked || pot.emergency){
+    got = pot.balance;
+    state.wallet += got;
+  } else {
+    const penalty = applyBps(pot.balance, pot.penaltyBps);
+    got = pot.balance - penalty;
+    state.wallet += got;
+    state.charity += penalty;
+    log(`Early withdraw '${name}': penalty ${fmt(penalty)} -> charity`);
+  }
+  pot.balance = 0;
+  log(`Withdrew ${fmt(got)} from '${name}'`);
+  render();
+}
+
+function emergency(name){
+  const pot = state.pots.find(p => p.name === name);
+  if (pot){ pot.emergency = true; log(`'${name}' emergency ON (withdraw with no penalty)`); render(); }
+}
+
+function fund(amount){ state.wallet += amount; log(`Fund ${fmt(amount)}`); render(); }
+
+// ===== Render =====
+function render(){
+  document.getElementById("wallet").textContent = fmt(state.wallet);
+  document.getElementById("day").textContent = state.day + " (" + (isWorkday(state.day) ? "workday" : "weekend") + ")";
+  document.getElementById("total").textContent = fmt(state.pots.reduce((s,p)=>s+p.balance,0));
+
+  const c = document.getElementById("pots");
+  if (state.pots.length === 0){ c.innerHTML = '<div class="empty">No pots yet. Create one above.</div>'; return; }
+  c.innerHTML = "";
+  for (const p of state.pots){
+    const pct = p.goal > 0 ? Math.min(100, Math.floor(p.balance*100/p.goal)) : 0;
+    const status = !p.locked ? "open" : (p.emergency ? "emergency" : "locked");
+    const statusTxt = !p.locked ? "OPEN" : (p.emergency ? "EMERGENCY" : "LOCKED");
+    const div = document.createElement("div");
+    div.className = "pot";
+    div.innerHTML = `
+      <div class="head">
+        <span class="name">${p.name}</span>
+        <span class="badge ${status}">${statusTxt}</span>
+        ${p.interestBps>0 ? `<span class="pill">${p.interestBps} bps/month</span>` : ""}
+      </div>
+      <div class="bar"><div style="width:${pct}%"></div></div>
+      <div class="amts"><span><b>${fmt(p.balance)}</b> / ${fmt(p.goal)}</span><span>${pct}%</span></div>
+      <div class="actions">
+        <button class="green" onclick="withdraw('${p.name}')">Withdraw</button>
+        <button class="warn" onclick="emergency('${p.name}')">Emergency</button>
+      </div>`;
+    c.appendChild(div);
+  }
+}
+
+// seed the demo
+fund(200000); // $2000
+render();
+</script>
+</body>
+</html>

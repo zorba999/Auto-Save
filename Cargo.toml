@@ -1,0 +1,15 @@
+[package]
+name = "auto_save_pot"
+version = "0.1.0"
+edition = "2021"
+description = "Auto-Save Pot contract logic + local simulator (Rialo-style: event-driven, timers, native API calls)"
+
+[lib]
+name = "auto_save_pot"
+path = "src/lib.rs"
+
+[[bin]]
+name = "demo"
+path = "src/main.rs"
+
+[dependencies]

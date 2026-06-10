@@ -1,0 +1,6 @@
+target/
+Cargo.lock
+
+# wallet secrets (devnet) - never commit
+.wallet/
+*.keypair.json
