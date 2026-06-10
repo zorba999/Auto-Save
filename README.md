@@ -1,26 +1,33 @@
-# Auto-Save Pot - Rialo dApp (prototype)
+# Auto-Save Pot
 
-An app that saves the user's money automatically based on rules they pick
-(round-up, daily-workday, percentage of salary, ...). The pot stays locked
-until the goal is reached.
+![License](https://img.shields.io/badge/license-MIT-blue)
+![Rust](https://img.shields.io/badge/Rust-1.95-orange?logo=rust&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-12%20passing-brightgreen)
+![Built on](https://img.shields.io/badge/built%20on-Rialo-7b61ff)
+
+An app that saves your money automatically based on rules you pick (round-up,
+daily-workday, percentage of salary, ...). Each pot stays locked until it
+reaches its goal. It is built for [Rialo](https://www.rialo.io), so it relies
+on Rialo's native primitives instead of bots, oracles, and cron jobs:
+
+- **event-driven**: a purchase event triggers the contract directly,
+- **native API calls**: the contract asks a calendar API itself (no oracle),
+- **native timers**: the contract schedules a daily save on its own,
+- **async sleep/wake**: it waits for triggers without burning resources.
 
 This repo is a **prototype testable locally** (no network, no faucet). The
 contract logic is decoupled from the runtime, so when Rialo access is ready we
-only swap the runtime and the contract stays the same.
+swap only the runtime and the contract stays the same.
 
-## Structure
+## Screenshots
 
-| Module | What it does | Rialo equivalent |
-|---|---|---|
-| `src/money.rs` | money helpers (cents, round-up, bps) | - |
-| `src/runtime.rs` | the traits: Ledger, ApiClient, Clock, Notifier | Rialo native primitives |
-| `src/contract.rs` | the pot logic (portable) | smart contract |
-| `src/vault.rs` | multi-pot manager (many goals) | a map inside the state |
-| `src/sim.rs` | local simulator with mocks | Rialo SDK / real RPC |
-| `src/main.rs` | runnable demo (`cargo run --bin demo`) | - |
-| `src/bin/cli.rs` | interactive CLI (`cargo run --bin cli`) | - |
-| `web/index.html` | web UI mockup (mirrors the contract) | front-end + SDK |
-| `tests/savings.rs` | 10 scenarios | - |
+| Dark | Light |
+|------|-------|
+| ![Dark theme](docs/screenshot-dark.jpg) | ![Light theme](docs/screenshot-light.jpg) |
+
+A creative web UI (GSAP): a liquid-fill jar with animated waves, dropping-coin
+animations on save, animated counters, confetti on goal reached, and a
+light/dark theme toggle.
 
 ## Features
 
@@ -28,10 +35,10 @@ only swap the runtime and the contract stays the same.
 - **Multi-pot**: a vault with many pots (car, vacation, emergency, ...).
 - **Interest/staking**: added to the balance every 30 days (Rialo: native yield call).
 - **Lock**: the pot is locked until the goal (or a deadline).
-- **Penalty**: early withdraw sends 10% to charity_pool.
+- **Penalty**: early withdraw sends 10% to a charity pool.
 - **Emergency**: withdraw with no penalty in an emergency.
 
-## Mapping to Rialo tech
+## How it works (mapping to Rialo)
 
 | In this prototype | In real Rialo |
 |---|---|
@@ -42,30 +49,54 @@ only swap the runtime and the contract stays the same.
 | `MockCalendar` | an official calendar API (direct call) |
 | async sleep/wake | the contract sleeps and wakes on a trigger |
 
-## How to run
+## Project layout
+
+| Path | What it does |
+|---|---|
+| `src/money.rs` | money helpers (cents, round-up, bps) |
+| `src/runtime.rs` | the traits: Ledger, ApiClient, Clock, Notifier |
+| `src/contract.rs` | the pot logic (portable to Rialo) |
+| `src/vault.rs` | multi-pot manager |
+| `src/sim.rs` | local simulator with mocks (swapped for the Rialo SDK later) |
+| `src/main.rs` | runnable demo |
+| `src/bin/cli.rs` | interactive CLI |
+| `web/index.html` | animated web UI (mirrors the contract logic) |
+| `tests/savings.rs` | integration tests |
+
+## Run locally
 
 ```bash
 cargo test                          # 12 tests (full logic)
 cargo run --bin demo                # live one-week scenario
 cargo run --bin cli                 # interactive CLI (open/pay/day/withdraw)
-# Web UI: open web/index.html in a browser (or the preview panel)
+
+# Web UI:
+python -m http.server 8000 --directory web
+# then open http://127.0.0.1:8000/
 ```
 
-## Rules (the Rule enum)
+### CLI commands
 
-- `RoundUp` - every purchase, round up to a whole dollar
-- `PerCategory { category, amount }` - fixed amount per category
-- `DailyWorkday { amount }` - amount every workday (uses the API)
-- `Percentage { category, bps }` - a percentage per category
+```
+open <name> <goal_usd> [interest_bps]   create a new pot
+fund <usd>                              add money to wallet
+pay <category> <usd>                    send a payment (ex: pay coffee 12.50)
+day [n]                                 advance n days
+status                                  show pots
+emergency <name>                        declare emergency
+withdraw <name>                         withdraw funds
+help / quit
+```
 
-## Lock / Penalty
+## Roadmap
 
-- The pot is locked until `balance >= goal` (or the `unlock_day` deadline).
-- Early withdraw incurs a penalty (default 10%) sent to `charity_pool`.
+1. WASM bridge: compile the Rust contract to WASM so the web UI uses the real
+   logic (one source of truth, no duplicated JS).
+2. Rialo SDK integration: replace `sim.rs` with the real Rialo runtime and
+   deploy to DevNet/Testnet.
+3. CI with GitHub Actions running `cargo test` on every push.
+4. More features: group pot, deadline countdown, recurring goals.
 
-## Next steps (once Rialo access is ready)
+## License
 
-1. Replace `sim.rs` with trait implementations over the real Rialo SDK.
-2. Wire the real APIs (bank/Plaid for payments, an official calendar).
-3. Deploy on DevNet/Testnet with test tokens (faucet).
-4. Build the UI (mobile/web) on top of the contract.
+MIT, see [LICENSE](LICENSE).
