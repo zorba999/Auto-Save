@@ -3,125 +3,264 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Auto-Save Pot - Rialo dApp (mockup)</title>
+<title>Auto-Save Pot - Rialo dApp</title>
 <!--
-  Web UI mockup for the Auto-Save Pot.
-  NOTE: this JS mirrors the logic of the Rust contract (src/contract.rs) only so
-  the demo runs in the browser. The source of truth is the Rust contract.
-  When deployed on Rialo, this UI is wired to the real SDK (read state + send tx).
+  Creative web UI for the Auto-Save Pot (GSAP animations).
+  NOTE: the JS mirrors the Rust contract logic (src/contract.rs) only so the
+  demo runs in the browser. The source of truth is the Rust contract. When
+  deployed on Rialo this UI is wired to the real SDK (read state + send tx).
 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+  // apply saved theme before paint to avoid a flash
+  (function(){ try { document.documentElement.setAttribute("data-theme", localStorage.getItem("asp-theme") || "dark"); } catch(e){ document.documentElement.setAttribute("data-theme","dark"); } })();
+</script>
 <style>
-  :root {
-    --bg: #0e1116; --card: #171c24; --card2: #1f2632; --text: #e6edf3;
-    --muted: #8b97a7; --accent: #3fb950; --accent2: #2f81f7; --warn: #f0883e;
-    --danger: #f85149; --border: #2a3340; --radius: 14px;
+  :root, [data-theme="dark"] {
+    --bg0: #070a12; --bg1: #0d1322; --card: rgba(22, 28, 44, 0.66);
+    --stroke: rgba(120, 140, 200, 0.16); --text: #eef2ff; --muted: #93a0c4;
+    --accent: #4cc9f0; --accent2: #7b61ff; --green: #43e97b; --gold: #ffd166;
+    --warn: #ff8a5c; --danger: #ff5d73; --radius: 20px;
+    --glow: 0 0 40px rgba(123, 97, 255, 0.25);
+    --btn: rgba(255,255,255,.05); --input: rgba(0,0,0,.25); --soft: rgba(255,255,255,.06);
+    --jar-stroke: rgba(255,255,255,.35); --jar-fill: rgba(255,255,255,.03);
+    --jar-hi: rgba(255,255,255,.10); --jar-lid: rgba(255,255,255,.12); --orb-op: .5;
   }
+  [data-theme="light"] {
+    --bg0: #eef1f8; --bg1: #dde3f1; --card: rgba(255,255,255,0.74);
+    --stroke: rgba(30,45,90,0.12); --text: #16203a; --muted: #5a6789;
+    --accent: #1f86cf; --accent2: #6b54ff; --green: #1faf60; --gold: #d99a00;
+    --warn: #e0662f; --danger: #e0344c; --radius: 20px;
+    --glow: 0 0 40px rgba(123, 97, 255, 0.16);
+    --btn: rgba(30,45,90,0.05); --input: rgba(255,255,255,0.75); --soft: rgba(30,45,90,0.06);
+    --jar-stroke: rgba(30,45,90,0.30); --jar-fill: rgba(30,45,90,0.03);
+    --jar-hi: rgba(255,255,255,0.6); --jar-lid: rgba(30,45,90,0.10); --orb-op: .3;
+  }
+  body { transition: background .35s ease, color .35s ease; }
+  .glass, button, input { transition: background .35s ease, border-color .35s ease, color .35s ease; }
   * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
   body {
-    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    background: var(--bg); color: var(--text); padding: 20px; line-height: 1.5;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg0); color: var(--text); overflow-x: hidden;
+    min-height: 100vh; position: relative;
   }
-  .wrap { max-width: 860px; margin: 0 auto; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
-  .topbar {
-    display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 14px 18px; margin-bottom: 16px;
+  /* animated gradient background + floating orbs */
+  .bg {
+    position: fixed; inset: 0; z-index: -2; overflow: hidden;
+    background:
+      radial-gradient(1200px 800px at 80% -10%, rgba(123,97,255,0.20), transparent 60%),
+      radial-gradient(1000px 700px at 0% 110%, rgba(76,201,240,0.16), transparent 55%),
+      linear-gradient(160deg, var(--bg0), var(--bg1));
   }
-  .stat { display: flex; flex-direction: column; }
-  .stat .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
-  .stat .val { font-size: 20px; font-weight: 700; }
-  .spacer { flex: 1; }
-  button {
-    background: var(--card2); color: var(--text); border: 1px solid var(--border);
-    border-radius: 10px; padding: 8px 14px; font-size: 13px; cursor: pointer;
-    transition: .12s; font-weight: 600;
+  .orb { position: absolute; border-radius: 50%; filter: blur(60px); opacity: var(--orb-op); }
+  .orb.a { width: 380px; height: 380px; background: #7b61ff; top: -80px; right: 8%; }
+  .orb.b { width: 320px; height: 320px; background: #4cc9f0; bottom: -90px; left: 5%; }
+  .orb.c { width: 240px; height: 240px; background: #43e97b; top: 40%; left: 45%; opacity: .25; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 22px 80px; }
+
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent2), var(--accent)); font-size: 22px;
+    box-shadow: var(--glow);
   }
-  button:hover { border-color: var(--accent2); }
-  button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
-  button.green { background: var(--accent); border-color: var(--accent); color: #04130a; }
-  button.warn { background: transparent; border-color: var(--warn); color: var(--warn); }
-  button.ghost { background: transparent; }
-  .panel {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px;
+  header h1 { font-size: 24px; margin: 0; letter-spacing: -.4px; }
+  header .tag { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .chip {
+    margin-left: auto; font-size: 11px; color: var(--accent); border: 1px solid var(--stroke);
+    padding: 6px 12px; border-radius: 30px; background: rgba(76,201,240,.07); font-weight: 600;
+    letter-spacing: .3px;
   }
-  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 0 0 12px; }
+
+  .glass {
+    background: var(--card); border: 1px solid var(--stroke); border-radius: var(--radius);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+
+  /* stats */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+  .stat { padding: 16px 18px; position: relative; overflow: hidden; }
+  .stat .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+  .stat .val { font-size: 28px; font-weight: 800; margin-top: 4px; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+  .stat .spark { position: absolute; right: -10px; bottom: -14px; font-size: 64px; opacity: .06; }
+
+  .main { display: grid; grid-template-columns: 380px 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 880px){ .main { grid-template-columns: 1fr; } .stats { grid-template-columns: 1fr; } }
+
+  /* jar */
+  .jarcard { padding: 22px; display: flex; flex-direction: column; align-items: center; position: relative; }
+  .jarcard .ptitle { font-weight: 700; font-size: 16px; display: flex; gap: 10px; align-items: center; }
+  .jarwrap { position: relative; width: 220px; height: 264px; margin: 8px 0 4px; }
+  #coinLayer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  .coin {
+    position: absolute; width: 26px; height: 26px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff3c4, var(--gold) 55%, #d9a400);
+    box-shadow: 0 2px 8px rgba(0,0,0,.4); display: grid; place-items: center;
+    font-size: 13px; font-weight: 800; color: #8a5a00;
+  }
+  .jarpct { font-size: 34px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .jarsub { color: var(--muted); font-size: 13px; margin-top: -2px; }
+  .statusbadge { font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 30px; letter-spacing: .5px; }
+  .s-locked { background: rgba(255,138,92,.12); color: var(--warn); }
+  .s-open { background: rgba(67,233,123,.14); color: var(--green); }
+  .s-emergency { background: rgba(255,93,115,.14); color: var(--danger); }
+
+  /* right column */
+  .col { display: flex; flex-direction: column; gap: 18px; }
+  .panel { padding: 18px; }
+  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 14px; }
   .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   input {
-    background: var(--bg); border: 1px solid var(--border); color: var(--text);
-    border-radius: 9px; padding: 8px 10px; font-size: 13px; width: 110px;
+    background: var(--input); border: 1px solid var(--stroke); color: var(--text);
+    border-radius: 11px; padding: 10px 12px; font-size: 13px; width: 120px; outline: none;
+    transition: .15s;
   }
-  input.wide { width: 150px; }
-  .pots { display: grid; gap: 14px; grid-template-columns: 1fr; }
-  .pot {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: var(--radius); padding: 16px 18px;
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(76,201,240,.12); }
+  input.wide { width: 160px; }
+  button {
+    background: var(--btn); color: var(--text); border: 1px solid var(--stroke);
+    border-radius: 12px; padding: 10px 15px; font-size: 13px; cursor: pointer; font-weight: 700;
+    transition: transform .12s, box-shadow .2s, border-color .2s; will-change: transform;
   }
-  .pot .head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .pot .name { font-size: 16px; font-weight: 700; }
-  .badge { font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 700; }
-  .badge.locked { background: #2a2118; color: var(--warn); }
-  .badge.open { background: #11271a; color: var(--accent); }
-  .badge.emergency { background: #2a1414; color: var(--danger); }
-  .bar { height: 12px; background: var(--card2); border-radius: 20px; overflow: hidden; margin: 8px 0; }
-  .bar > div { height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); transition: width .4s; }
-  .amts { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
-  .amts b { color: var(--text); }
-  .pot .actions { margin-top: 12px; display: flex; gap: 8px; }
-  .log { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); max-height: 160px; overflow-y: auto; }
-  .log div { padding: 2px 0; border-bottom: 1px solid var(--border); }
-  .empty { color: var(--muted); font-style: italic; }
-  .pill { font-size: 11px; color: var(--muted); background: var(--card2); padding: 2px 8px; border-radius: 20px; }
+  button:hover { transform: translateY(-2px); border-color: var(--accent); }
+  button:active { transform: translateY(0) scale(.97); }
+  button.grad { background: linear-gradient(135deg, var(--accent2), var(--accent)); border: none; color: #fff; box-shadow: var(--glow); }
+  button.green { background: linear-gradient(135deg, #2bb673, var(--green)); border: none; color: #05210f; }
+  button.warn { background: transparent; border-color: var(--warn); color: var(--warn); }
+  .spacer { flex: 1; }
+  .pill { font-size: 11px; color: var(--muted); background: var(--soft); padding: 4px 10px; border-radius: 30px; border: 1px solid var(--stroke); }
+  .themeBtn { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; font-size: 19px; margin-left: 10px; padding: 0; }
+  .jar-ring { fill: none; stroke: var(--jar-stroke); }
+  .jar-inner { fill: var(--jar-fill); }
+  .jar-lid { fill: var(--jar-lid); stroke: var(--jar-stroke); }
+  .jar-hi { fill: var(--jar-hi); }
+
+  /* pots list */
+  .pots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  @media (max-width: 880px){ .pots { grid-template-columns: 1fr; } }
+  .pot { padding: 15px 16px; cursor: pointer; transition: border-color .2s, transform .15s; }
+  .pot:hover { transform: translateY(-3px); border-color: var(--accent2); }
+  .pot.sel { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(76,201,240,.18); }
+  .pot .ph { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .pot .pn { font-weight: 700; font-size: 15px; }
+  .ring { --p: 0; width: 100%; height: 8px; border-radius: 30px; background: var(--soft); overflow: hidden; }
+  .ring > i { display: block; height: 100%; width: 0; border-radius: 30px; background: linear-gradient(90deg, var(--accent), var(--green)); }
+  .pamt { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  .pamt b { color: var(--text); }
+  .pacts { display: flex; gap: 8px; margin-top: 12px; }
+  .pacts button { padding: 7px 12px; font-size: 12px; }
+  .empty { color: var(--muted); font-style: italic; padding: 8px 2px; }
+
+  /* log */
+  .log { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); max-height: 150px; overflow-y: auto; }
+  .log div { padding: 3px 0; border-bottom: 1px solid var(--stroke); }
+  .log div:first-child { color: var(--accent); }
+
+  #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
 </style>
 </head>
 <body>
+<div class="bg"><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
+<canvas id="confetti"></canvas>
+
 <div class="wrap">
-  <h1>Auto-Save Pot</h1>
-  <div class="sub">Rialo dApp mockup. Event-driven savings: round-up, daily save, % of salary, interest, locked until the goal.</div>
+  <header>
+    <div class="logo">&#128176;</div>
+    <div>
+      <h1>Auto-Save Pot</h1>
+      <div class="tag">Event-driven savings on Rialo &middot; round-up, daily save, % of salary</div>
+    </div>
+    <div class="chip">RIALO dApp</div>
+    <button id="themeBtn" class="themeBtn glass" onclick="toggleTheme()" title="Toggle light / dark">&#9728;</button>
+  </header>
 
-  <div class="topbar">
-    <div class="stat"><span class="label">Wallet</span><span class="val" id="wallet">$0.00</span></div>
-    <div class="stat"><span class="label">Day</span><span class="val" id="day">0</span></div>
-    <div class="stat"><span class="label">Total saved</span><span class="val" id="total">$0.00</span></div>
-    <div class="spacer"></div>
-    <button onclick="fund(100000)">+ $1000 fund</button>
-    <button class="primary" onclick="advance(1)">+1 day</button>
-    <button class="primary" onclick="advance(7)">+7 days</button>
+  <div class="stats">
+    <div class="stat glass"><div class="label">Wallet</div><div class="val" id="wallet">$0.00</div><div class="spark">&#128179;</div></div>
+    <div class="stat glass"><div class="label">Day</div><div class="val" id="day">0</div><div class="spark">&#128197;</div></div>
+    <div class="stat glass"><div class="label">Total saved</div><div class="val" id="total">$0.00</div><div class="spark">&#127919;</div></div>
   </div>
 
-  <div class="panel">
-    <h2>Create a new pot</h2>
-    <div class="row">
-      <input id="pname" placeholder="name (car)" class="wide" />
-      <input id="pgoal" type="number" placeholder="goal $" value="300" />
-      <input id="pint" type="number" placeholder="interest bps" value="100" />
-      <button class="green" onclick="openPot()">+ Open pot</button>
-      <span class="pill">rules: round-up + coffee $5 + salary 10% + $20/workday</span>
+  <div class="main">
+    <!-- featured jar -->
+    <div class="jarcard glass">
+      <div class="ptitle"><span id="jarName">No pot</span> <span id="jarStatus" class="statusbadge s-locked">LOCKED</span></div>
+      <div class="jarwrap">
+        <div id="coinLayer"></div>
+        <svg viewBox="0 0 220 264" width="220" height="264">
+          <defs>
+            <linearGradient id="liq" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#7b61ff"/><stop offset="60%" stop-color="#4cc9f0"/><stop offset="100%" stop-color="#43e97b"/>
+            </linearGradient>
+            <clipPath id="jarClip"><rect x="34" y="44" width="152" height="196" rx="30"/></clipPath>
+          </defs>
+          <!-- liquid -->
+          <g clip-path="url(#jarClip)">
+            <g id="liquidGroup" transform="translate(0,196)">
+              <path id="wave1" d="M0,18 C30,4 60,32 110,18 C160,4 190,32 220,18 L220,260 L0,260 Z" fill="url(#liq)" opacity="0.92"/>
+              <path id="wave2" d="M0,22 C40,38 70,6 110,22 C150,38 180,6 220,22 L220,260 L0,260 Z" fill="url(#liq)" opacity="0.55"/>
+              <circle class="bub" cx="80"  cy="120" r="4" fill="#ffffff" opacity=".5"/>
+              <circle class="bub" cx="120" cy="160" r="3" fill="#ffffff" opacity=".4"/>
+              <circle class="bub" cx="100" cy="200" r="5" fill="#ffffff" opacity=".35"/>
+            </g>
+          </g>
+          <!-- jar glass -->
+          <rect class="jar-ring" x="34" y="44" width="152" height="196" rx="30" stroke-width="3"/>
+          <rect class="jar-inner" x="34" y="44" width="152" height="196" rx="30"/>
+          <rect class="jar-lid" x="70" y="30" width="80" height="20" rx="9" stroke-width="2"/>
+          <rect class="jar-hi" x="44" y="60" width="14" height="120" rx="7"/>
+        </svg>
+      </div>
+      <div class="jarpct" id="jarPct">0%</div>
+      <div class="jarsub"><span id="jarBal">$0.00</span> / <span id="jarGoal">$0.00</span></div>
+    </div>
+
+    <!-- controls -->
+    <div class="col">
+      <div class="panel glass">
+        <h2>Time &amp; wallet</h2>
+        <div class="row">
+          <button class="grad" onclick="fund(100000)">+ $1000 fund</button>
+          <button onclick="advance(1)">&#9193; +1 day</button>
+          <button onclick="advance(7)">&#9193; +7 days</button>
+          <span class="pill" id="dayKind">workday</span>
+        </div>
+      </div>
+
+      <div class="panel glass">
+        <h2>Create a pot</h2>
+        <div class="row">
+          <input id="pname" class="wide" placeholder="name (car)" />
+          <input id="pgoal" type="number" placeholder="goal $" value="300" />
+          <input id="pint" type="number" placeholder="interest bps" value="100" />
+          <button class="green" onclick="openPot()">+ Open pot</button>
+        </div>
+        <div class="row" style="margin-top:8px"><span class="pill">rules: round-up + coffee $5 + salary 10% + $20/workday</span></div>
+      </div>
+
+      <div class="panel glass">
+        <h2>Send a payment (event)</h2>
+        <div class="row">
+          <button onclick="pay('coffee',1250)">&#9749; Coffee $12.50</button>
+          <button onclick="pay('grocery',8740)">&#128722; Grocery $87.40</button>
+          <button onclick="pay('salary',120000)">&#128181; Salary $1200</button>
+          <span class="spacer"></span>
+          <input id="pcat" placeholder="category" style="width:110px" />
+          <input id="pamt" type="number" placeholder="$" step="0.01" style="width:90px" />
+          <button onclick="payCustom()">Send</button>
+        </div>
+      </div>
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Send a payment (event)</h2>
-    <div class="row">
-      <button onclick="pay('coffee', 1250)">Coffee $12.50</button>
-      <button onclick="pay('grocery', 8740)">Grocery $87.40</button>
-      <button onclick="pay('salary', 120000)">Salary $1200</button>
-      <span class="spacer"></span>
-      <input id="pcat" placeholder="category" />
-      <input id="pamt" type="number" placeholder="$" step="0.01" />
-      <button onclick="payCustom()">Send</button>
-    </div>
-  </div>
-
-  <div class="panel">
-    <h2>Pots</h2>
+  <div class="panel glass" style="margin-top:18px">
+    <h2>Your pots <span class="pill" style="margin-left:6px">click to feature</span></h2>
     <div class="pots" id="pots"><div class="empty">No pots yet. Create one above.</div></div>
   </div>
 
-  <div class="panel">
-    <h2>Log</h2>
+  <div class="panel glass" style="margin-top:18px">
+    <h2>Activity log</h2>
     <div class="log" id="log"></div>
   </div>
 </div>
@@ -129,53 +268,43 @@
 <script>
 // ===== Logic (mirror of src/contract.rs) =====
 const USD = 100; // 1 USD = 100 cents
-let state = {
-  day: 0,
-  wallet: 0,
-  yieldSource: 100000000, // staking-rewards pool
-  charity: 0,
-  pots: [],          // {name, balance, goal, locked, interestBps, emergency, rules, lastInterestDay}
-};
+const HAS_GSAP = typeof gsap !== "undefined";
+let state = { day: 0, wallet: 0, yieldSource: 100000000, charity: 0, pots: [], selected: null };
 
 function roundUpRemainder(a){ const r = a % 100; return r === 0 ? 0 : 100 - r; }
 function applyBps(a, bps){ return Math.floor(a * bps / 10000); }
 function isWorkday(day){ const w = ((day % 7) + 7) % 7; return w !== 5 && w !== 6; }
 function fmt(c){ return "$" + (c/100).toFixed(2); }
-
 function defaultRules(){
   return [
-    { type: "roundup" },
-    { type: "percat", category: "coffee", amount: 5*USD },
-    { type: "percentage", category: "salary", bps: 1000 },
-    { type: "daily", amount: 20*USD },
+    { type:"roundup" },
+    { type:"percat", category:"coffee", amount:5*USD },
+    { type:"percentage", category:"salary", bps:1000 },
+    { type:"daily", amount:20*USD },
   ];
 }
+function selectedPot(){ return state.pots.find(p => p.name === state.selected) || null; }
 
 function log(msg){
   const el = document.getElementById("log");
   const d = document.createElement("div");
   d.textContent = `[day ${state.day}] ${msg}`;
   el.prepend(d);
+  if (HAS_GSAP) gsap.from(d, { opacity: 0, x: -12, duration: .35 });
 }
 
-function pull(amount){ // from wallet to pot
-  if (state.wallet < amount) return false;
-  state.wallet -= amount; return true;
-}
-
+function pull(amount){ if (state.wallet < amount) return false; state.wallet -= amount; return true; }
 function checkGoal(pot){
   if (pot.balance >= pot.goal && pot.locked){
     pot.locked = false;
-    log(`Goal reached for '${pot.name}'! (${fmt(pot.balance)}) -> OPEN`);
+    log(`Goal reached for '${pot.name}'! (${fmt(pot.balance)})`);
+    if (pot.name === state.selected) celebrate();
   }
 }
-
 function addToPot(pot, amount){
   if (amount <= 0) return 0;
   if (!pull(amount)){ log(`Not enough funds in wallet for pot '${pot.name}'`); return 0; }
-  pot.balance += amount;
-  checkGoal(pot);
-  return amount;
+  pot.balance += amount; checkGoal(pot); return amount;
 }
 
 // EVENT: payment
@@ -191,10 +320,10 @@ function pay(category, amount){
     }
     total += addToPot(pot, add);
   }
-  log(`Payment '${category}' ${fmt(amount)} -> saved: ${fmt(total)}`);
+  log(`Payment '${category}' ${fmt(amount)} -> saved ${fmt(total)}`);
+  if (total > 0) dropCoins(Math.min(6, 1 + Math.floor(total/500)));
   render();
 }
-
 function payCustom(){
   const cat = document.getElementById("pcat").value.trim() || "other";
   const amt = Math.round(parseFloat(document.getElementById("pamt").value || "0") * 100);
@@ -203,28 +332,23 @@ function payCustom(){
 
 // TIMER: every day
 function advance(n){
+  let saved = 0;
   for (let i = 0; i < n; i++){
     state.day++;
     for (const pot of state.pots){
-      // daily workday save
-      if (isWorkday(state.day)){
-        for (const r of pot.rules) if (r.type === "daily") addToPot(pot, r.amount);
-      }
-      // deadline unlock skipped (no unlockDay in the UI)
-      // interest every 30 days
+      if (isWorkday(state.day)) for (const r of pot.rules) if (r.type === "daily") saved += addToPot(pot, r.amount);
       if (state.day >= pot.lastInterestDay + 30 && pot.interestBps > 0){
         pot.lastInterestDay = state.day;
         const interest = applyBps(pot.balance, pot.interestBps);
         if (interest > 0 && state.yieldSource >= interest){
-          state.yieldSource -= interest;
-          pot.balance += interest;
-          checkGoal(pot);
+          state.yieldSource -= interest; pot.balance += interest; checkGoal(pot);
           log(`Interest on '${pot.name}': +${fmt(interest)}`);
         }
       }
     }
   }
   log(`Advanced ${n} day(s) -> day ${state.day}`);
+  if (saved > 0) dropCoins(3);
   render();
 }
 
@@ -234,74 +358,185 @@ function openPot(){
   const interestBps = parseInt(document.getElementById("pint").value || "0");
   if (!name || goal <= 0){ log("Name and goal are required."); return; }
   if (state.pots.some(p => p.name === name)){ log("A pot with that name already exists."); return; }
-  state.pots.push({
-    name, balance: 0, goal, locked: true, emergency: false,
-    interestBps, rules: defaultRules(), lastInterestDay: state.day, penaltyBps: 1000,
-  });
+  state.pots.push({ name, balance:0, goal, locked:true, emergency:false, interestBps, rules:defaultRules(), lastInterestDay:state.day, penaltyBps:1000 });
+  state.selected = name;
   log(`Pot '${name}' opened. Goal ${fmt(goal)}, interest ${interestBps} bps`);
   document.getElementById("pname").value = "";
-  render();
+  render(true);
 }
 
-function withdraw(name){
-  const pot = state.pots.find(p => p.name === name);
-  if (!pot) return;
+function withdraw(name, ev){
+  if (ev) ev.stopPropagation();
+  const pot = state.pots.find(p => p.name === name); if (!pot) return;
   let got;
-  if (!pot.locked || pot.emergency){
-    got = pot.balance;
-    state.wallet += got;
-  } else {
+  if (!pot.locked || pot.emergency){ got = pot.balance; state.wallet += got; }
+  else {
     const penalty = applyBps(pot.balance, pot.penaltyBps);
-    got = pot.balance - penalty;
-    state.wallet += got;
-    state.charity += penalty;
+    got = pot.balance - penalty; state.wallet += got; state.charity += penalty;
     log(`Early withdraw '${name}': penalty ${fmt(penalty)} -> charity`);
   }
-  pot.balance = 0;
-  log(`Withdrew ${fmt(got)} from '${name}'`);
-  render();
+  pot.balance = 0; log(`Withdrew ${fmt(got)} from '${name}'`); render();
 }
-
-function emergency(name){
+function emergency(name, ev){
+  if (ev) ev.stopPropagation();
   const pot = state.pots.find(p => p.name === name);
-  if (pot){ pot.emergency = true; log(`'${name}' emergency ON (withdraw with no penalty)`); render(); }
+  if (pot){ pot.emergency = true; log(`'${name}' emergency ON (no penalty)`); render(); }
+}
+function fund(amount){ state.wallet += amount; log(`Fund ${fmt(amount)}`); render(); }
+function select(name){ state.selected = name; render(true); }
+
+// ===== Theme =====
+function applyTheme(t){
+  document.documentElement.setAttribute("data-theme", t);
+  try { localStorage.setItem("asp-theme", t); } catch(e){}
+  const b = document.getElementById("themeBtn");
+  // show the icon of the mode you switch TO
+  if (b) b.innerHTML = t === "light" ? "&#127769;" : "&#9728;"; // moon / sun
+}
+function toggleTheme(){
+  const cur = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+  applyTheme(cur);
 }
 
-function fund(amount){ state.wallet += amount; log(`Fund ${fmt(amount)}`); render(); }
+// ===== Animations =====
+function animateVal(el, endCents){
+  const start = parseFloat(el.dataset.v || "0");
+  el.dataset.v = endCents;
+  if (!HAS_GSAP){ el.textContent = fmt(endCents); return; }
+  const o = { v: start };
+  gsap.to(o, { v: endCents, duration: .7, ease: "power2.out",
+    onUpdate: () => { el.textContent = fmt(Math.round(o.v)); } });
+}
+function animateInt(el, end){
+  const start = parseFloat(el.dataset.v || "0"); el.dataset.v = end;
+  if (!HAS_GSAP){ el.textContent = end; return; }
+  const o = { v: start };
+  gsap.to(o, { v: end, duration: .5, ease: "power2.out", onUpdate: () => el.textContent = Math.round(o.v) });
+}
+
+function updateJar(pot){
+  const pct = pot && pot.goal > 0 ? Math.min(100, pot.balance / pot.goal * 100) : 0;
+  const full = 196, empty = 4; // translateY range of liquidGroup
+  const ty = full - (pct/100) * (full - empty);
+  if (HAS_GSAP){
+    gsap.to("#liquidGroup", { y: ty, duration: 1.1, ease: "power3.out" });
+  } else {
+    document.getElementById("liquidGroup").setAttribute("transform", `translate(0,${ty})`);
+  }
+  const pctEl = document.getElementById("jarPct");
+  if (HAS_GSAP){ const o = { v: parseFloat(pctEl.dataset.v||"0") }; pctEl.dataset.v = pct;
+    gsap.to(o, { v: pct, duration: 1, ease: "power2.out", onUpdate: () => pctEl.textContent = Math.round(o.v) + "%" });
+  } else pctEl.textContent = Math.round(pct) + "%";
+}
+
+function dropCoins(n){
+  const layer = document.getElementById("coinLayer");
+  for (let i = 0; i < n; i++){
+    const c = document.createElement("div");
+    c.className = "coin"; c.textContent = "$";
+    c.style.left = (80 + Math.random()*60) + "px"; c.style.top = "-30px";
+    layer.appendChild(c);
+    if (HAS_GSAP){
+      gsap.to(c, { top: 150 + Math.random()*50, duration: .7 + Math.random()*.3, delay: i*.07, ease: "bounce.out" });
+      gsap.to(c, { opacity: 0, duration: .3, delay: .8 + i*.07, onComplete: () => c.remove() });
+    } else setTimeout(() => c.remove(), 600);
+  }
+}
+
+function celebrate(){
+  log("Celebration! Goal unlocked.");
+  if (!HAS_GSAP) return;
+  const cv = document.getElementById("confetti");
+  const ctx = cv.getContext("2d");
+  cv.width = innerWidth; cv.height = innerHeight;
+  const colors = ["#4cc9f0","#7b61ff","#43e97b","#ffd166","#ff5d73"];
+  const parts = Array.from({length: 140}, () => ({
+    x: innerWidth/2, y: innerHeight*0.4,
+    vx: (Math.random()-.5)*18, vy: (Math.random()*-16)-4,
+    s: 4+Math.random()*6, c: colors[Math.floor(Math.random()*colors.length)],
+    rot: Math.random()*6, vr: (Math.random()-.5)*.4, life: 0
+  }));
+  let frame = 0;
+  function tick(){
+    ctx.clearRect(0,0,cv.width,cv.height); frame++;
+    parts.forEach(p => {
+      p.vy += 0.5; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life++;
+      ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.c; ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s*1.6); ctx.restore();
+    });
+    if (frame < 140) requestAnimationFrame(tick); else ctx.clearRect(0,0,cv.width,cv.height);
+  }
+  tick();
+}
 
 // ===== Render =====
-function render(){
-  document.getElementById("wallet").textContent = fmt(state.wallet);
-  document.getElementById("day").textContent = state.day + " (" + (isWorkday(state.day) ? "workday" : "weekend") + ")";
-  document.getElementById("total").textContent = fmt(state.pots.reduce((s,p)=>s+p.balance,0));
+function render(animateIn){
+  animateVal(document.getElementById("wallet"), state.wallet);
+  animateInt(document.getElementById("day"), state.day);
+  animateVal(document.getElementById("total"), state.pots.reduce((s,p)=>s+p.balance,0));
+  document.getElementById("dayKind").textContent = isWorkday(state.day) ? "workday" : "weekend";
 
+  if (!state.selected && state.pots.length) state.selected = state.pots[0].name;
+  const sel = selectedPot();
+  document.getElementById("jarName").textContent = sel ? sel.name : "No pot";
+  document.getElementById("jarBal").textContent = fmt(sel ? sel.balance : 0);
+  document.getElementById("jarGoal").textContent = fmt(sel ? sel.goal : 0);
+  const sb = document.getElementById("jarStatus");
+  if (sel){
+    const open = !sel.locked, em = sel.emergency && sel.locked;
+    sb.textContent = open ? "OPEN" : (em ? "EMERGENCY" : "LOCKED");
+    sb.className = "statusbadge " + (open ? "s-open" : (em ? "s-emergency" : "s-locked"));
+  } else { sb.textContent = "LOCKED"; sb.className = "statusbadge s-locked"; }
+  updateJar(sel);
+
+  // pots list
   const c = document.getElementById("pots");
   if (state.pots.length === 0){ c.innerHTML = '<div class="empty">No pots yet. Create one above.</div>'; return; }
   c.innerHTML = "";
   for (const p of state.pots){
     const pct = p.goal > 0 ? Math.min(100, Math.floor(p.balance*100/p.goal)) : 0;
-    const status = !p.locked ? "open" : (p.emergency ? "emergency" : "locked");
-    const statusTxt = !p.locked ? "OPEN" : (p.emergency ? "EMERGENCY" : "LOCKED");
-    const div = document.createElement("div");
-    div.className = "pot";
-    div.innerHTML = `
-      <div class="head">
-        <span class="name">${p.name}</span>
-        <span class="badge ${status}">${statusTxt}</span>
-        ${p.interestBps>0 ? `<span class="pill">${p.interestBps} bps/month</span>` : ""}
+    const open = !p.locked, em = p.emergency && p.locked;
+    const stTxt = open ? "OPEN" : (em ? "EMERGENCY" : "LOCKED");
+    const stCls = open ? "s-open" : (em ? "s-emergency" : "s-locked");
+    const card = document.createElement("div");
+    card.className = "pot glass" + (p.name === state.selected ? " sel" : "");
+    card.onclick = () => select(p.name);
+    card.innerHTML = `
+      <div class="ph"><span class="pn">${p.name}</span>
+        <span class="statusbadge ${stCls}">${stTxt}</span>
+        ${p.interestBps>0?`<span class="pill" style="margin-left:auto">${p.interestBps} bps/mo</span>`:""}
       </div>
-      <div class="bar"><div style="width:${pct}%"></div></div>
-      <div class="amts"><span><b>${fmt(p.balance)}</b> / ${fmt(p.goal)}</span><span>${pct}%</span></div>
-      <div class="actions">
-        <button class="green" onclick="withdraw('${p.name}')">Withdraw</button>
-        <button class="warn" onclick="emergency('${p.name}')">Emergency</button>
+      <div class="ring"><i style="width:${pct}%"></i></div>
+      <div class="pamt"><span><b>${fmt(p.balance)}</b> / ${fmt(p.goal)}</span><span>${pct}%</span></div>
+      <div class="pacts">
+        <button class="green" onclick="withdraw('${p.name}', event)">Withdraw</button>
+        <button class="warn" onclick="emergency('${p.name}', event)">Emergency</button>
       </div>`;
-    c.appendChild(div);
+    c.appendChild(card);
+  }
+  if (animateIn && HAS_GSAP) gsap.from("#pots .pot", { opacity: 0, y: 18, stagger: .06, duration: .4, ease: "power2.out" });
+}
+
+// ===== Intro =====
+function intro(){
+  if (HAS_GSAP){
+    gsap.from("header", { opacity: 0, y: -16, duration: .6, ease: "power2.out" });
+    gsap.from(".stat", { opacity: 0, y: 18, stagger: .1, duration: .5, delay: .1 });
+    gsap.from(".jarcard", { opacity: 0, scale: .94, duration: .6, delay: .25, ease: "back.out(1.5)" });
+    gsap.from(".col .panel", { opacity: 0, x: 22, stagger: .1, duration: .5, delay: .3 });
+    // idle wave + bubble motion
+    gsap.to("#wave1", { x: -110, duration: 3.2, repeat: -1, ease: "none" });
+    gsap.to("#wave2", { x: 110, duration: 4.0, repeat: -1, ease: "none" });
+    gsap.to(".bub", { y: -30, opacity: 0, duration: 2.4, stagger: .5, repeat: -1, ease: "power1.in" });
+    gsap.to(".orb.a", { y: 40, x: -20, duration: 9, repeat: -1, yoyo: true, ease: "sine.inOut" });
+    gsap.to(".orb.b", { y: -30, x: 25, duration: 11, repeat: -1, yoyo: true, ease: "sine.inOut" });
   }
 }
 
-// seed the demo
+// seed
+applyTheme(document.documentElement.getAttribute("data-theme") || "dark");
 fund(200000); // $2000
+intro();
 render();
 </script>
 </body>
