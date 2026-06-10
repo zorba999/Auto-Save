@@ -224,6 +224,8 @@
           <button class="grad" onclick="fund(100000)">+ $1000 fund</button>
           <button onclick="advance(1)">&#9193; +1 day</button>
           <button onclick="advance(7)">&#9193; +7 days</button>
+          <span class="spacer"></span>
+          <button class="warn" onclick="resetDemo()">&#8635; Reset</button>
           <span class="pill" id="dayKind">workday</span>
         </div>
       </div>
@@ -270,6 +272,27 @@
 const USD = 100; // 1 USD = 100 cents
 const HAS_GSAP = typeof gsap !== "undefined";
 let state = { day: 0, wallet: 0, yieldSource: 100000000, charity: 0, pots: [], selected: null };
+const STORE_KEY = "asp-state";
+
+// ===== Persistence (localStorage) =====
+function saveState(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e){} }
+function loadState(){
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return false;
+    const s = JSON.parse(raw);
+    if (!s || typeof s !== "object" || !Array.isArray(s.pots)) return false;
+    state = s;
+    return true;
+  } catch(e){ return false; }
+}
+function resetDemo(){
+  try { localStorage.removeItem(STORE_KEY); } catch(e){}
+  state = { day: 0, wallet: 0, yieldSource: 100000000, charity: 0, pots: [], selected: null };
+  state.wallet = 200000; // $2000 seed
+  log("Demo reset.");
+  render();
+}
 
 function roundUpRemainder(a){ const r = a % 100; return r === 0 ? 0 : 100 - r; }
 function applyBps(a, bps){ return Math.floor(a * bps / 10000); }
@@ -471,6 +494,7 @@ function celebrate(){
 
 // ===== Render =====
 function render(animateIn){
+  saveState();
   animateVal(document.getElementById("wallet"), state.wallet);
   animateInt(document.getElementById("day"), state.day);
   animateVal(document.getElementById("total"), state.pots.reduce((s,p)=>s+p.balance,0));
@@ -533,11 +557,13 @@ function intro(){
   }
 }
 
-// seed
+// startup: restore saved state, or seed a fresh demo
 applyTheme(document.documentElement.getAttribute("data-theme") || "dark");
-fund(200000); // $2000
+const restored = loadState();
+if (!restored) state.wallet = 200000; // $2000 seed on first visit
 intro();
 render();
+if (restored) log("State restored from your last session.");
 </script>
 </body>
 </html>
